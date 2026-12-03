@@ -2,70 +2,117 @@ package fr.ul.acl.model;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.net.URL;
+import java.util.List;
 import javax.imageio.ImageIO;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
 
 public class Player {
     private double x, y;
     private final int size;
-    
+
     private int hp = 100;
     private int maxHp = 100;
     private int invulnerabilityTimer = 0;
-    
+
     // Armes et Sprites
-    public enum WeaponType { MAINS_NUES, COUTEAU }
+    public enum WeaponType { MAINS_NUES, COUTEAU, ARME_A_FEU }
     private WeaponType currentWeapon = WeaponType.MAINS_NUES;
 
-    // Sprites Mains Nues
+    // Sprites Mains Nues (2 debout, 3 marche)
     private BufferedImage[] standFrames = new BufferedImage[2];
     private BufferedImage[] walkFrames = new BufferedImage[3];
-    
-    // Sprites Couteau (Exactement le même nombre de frames !)
+
+    // Sprites Couteau (2 debout, 3 marche, 3 attaque)
     private BufferedImage[] knifeStandFrames = new BufferedImage[2];
     private BufferedImage[] knifeWalkFrames = new BufferedImage[3];
-    private BufferedImage[] knifeAttackFrames = new BufferedImage[3]; // Ex: 3 frames pour l'attaque au couteau
+    private BufferedImage[] knifeAttackFrames = new BufferedImage[3];
+
+    // Sprites Arme à feu (2 debout, 3 marche, 3 tir debout, 3 rechargement)
+    private BufferedImage[] gunStandFrames = new BufferedImage[2];
+    private BufferedImage[] gunWalkFrames = new BufferedImage[3];
+    private BufferedImage[] gunShootFrames = new BufferedImage[3];
+    private BufferedImage[] gunReloadFrames = new BufferedImage[3];
+
+    private Clip shootSoundClip;
+    private Clip hurtSoundClip;
+    private Clip reloadSoundClip;
 
     private final int[] walkSequence = {0, 1, 2, 1};
     private int animTick = 0;
     private int currentAnimIndex = 0;
 
-    // État de l'attaque
+    // État attaque couteau (3 frames rapides)
     private boolean isAttacking = false;
     private int attackAnimTimer = 0;
+    private final int knifeAttackTotalTicks = 6; // 2 ticks * 3 frames
 
-    // Dash (ton code précédent)
+    // État tir arme à feu (3 frames rapides, indépendant du déplacement)
+    private boolean isShootingGun = false;
+    private int gunShootTimer = 0;
+    private int gunCooldownTimer = 0;
+    private final int gunShootTotalTicks = 6; // 2 ticks * 3 frames pour une animation vive
+    private final int gunCooldownTicks = 2;    // Cadence de tir rapide entre deux coups
+
+    // Munitions et rechargement (3 frames)
+    private final int magazineSize = 12;
+    private int ammoInMag = 12;
+    private int reserveAmmo = 36;
+    private boolean isReloading = false;
+    private int reloadTimer = 0;
+    private final int reloadTotalTicks = 18; // 6 ticks par frame sur 3 frames
+
+    // Dash
     private boolean isDashing = false;
-    private int dashDurationTimer = 0;   
-    private int dashCooldownTimer = 0;   
+    private int dashDurationTimer = 0;
+    private int dashCooldownTimer = 0;
     private double dashDx = 0, dashDy = 0;
+
+    private int lives = 3;
 
     public Player(double startX, double startY, int size) {
         this.x = startX;
         this.y = startY;
         this.size = size;
         loadAssets();
+        loadShootSound();
+        loadHurtSound();
+        loadReloadSound();
     }
 
     private void loadAssets() {
         try {
-            // Chargement Mains Nues
+            // Mains Nues
             standFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_01.png"));
             standFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_02.png"));
             walkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0001.png"));
             walkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0002.png"));
             walkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0003.png"));
 
-            // Chargement Couteau (adapte les noms de tes fichiers selon tes dossiers !)
+            // Couteau
             knifeStandFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_stand_01.png"));
             knifeStandFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_stand_02.png"));
             knifeWalkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0001.png"));
             knifeWalkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0002.png"));
             knifeWalkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0003.png"));
-            
-            // Si tu as des frames d'attaque spécifiques :
             knifeAttackFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_01.png"));
             knifeAttackFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_02.png"));
             knifeAttackFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_03.png"));
+
+            // Arme à feu (2 debout, 3 marche, 3 tir debout, 3 rechargement)
+            gunStandFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_gun_0001.png"));
+            gunStandFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_gun_0002.png"));
+            gunWalkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0001.png"));
+            gunWalkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0002.png"));
+            gunWalkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0003.png"));
+            gunShootFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0001.png"));
+            gunShootFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0002.png"));
+            gunShootFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0003.png"));
+            gunReloadFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_01.png"));
+            gunReloadFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_02.png"));
+            gunReloadFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_03.png"));
 
             System.out.println("✅ Sprites et armes chargés avec succès !");
         } catch (Exception e) {
@@ -73,45 +120,167 @@ public class Player {
         }
     }
 
-    // Méthode pour changer d'arme (ex: touche 'E' ou molette)
-    public void switchWeapon() {
-        if (currentWeapon == WeaponType.MAINS_NUES) {
-            currentWeapon = WeaponType.COUTEAU;
-            System.out.println("🗡️ Arme équipée : Couteau");
-        } else {
-            currentWeapon = WeaponType.MAINS_NUES;
-            System.out.println("✊ Arme équipée : Mains nues");
+    private void loadShootSound() {
+        try {
+            URL url = getClass().getResource("/imagesSons/tir_arme.wav");
+            if (url != null) {
+                AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
+                shootSoundClip = AudioSystem.getClip();
+                shootSoundClip.open(audioIn);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
-    // Déclenchement de l'attaque au clic gauche
+    private void playShootSound() {
+        if (shootSoundClip == null || !shootSoundClip.isOpen()) {
+            return;
+        }
+        if (shootSoundClip.isRunning()) {
+            shootSoundClip.stop();
+        }
+        shootSoundClip.setFramePosition(0);
+        shootSoundClip.start();
+    }
+
+    private void loadHurtSound() {
+        try {
+            URL url = getClass().getResource("/imagesSons/man_hurt.wav");
+            if (url != null) {
+                AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
+                hurtSoundClip = AudioSystem.getClip();
+                hurtSoundClip.open(audioIn);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void loadReloadSound() {
+        try {
+            URL url = getClass().getResource("/imagesSons/gun_reload.wav");
+            if (url != null) {
+                AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
+                reloadSoundClip = AudioSystem.getClip();
+                reloadSoundClip.open(audioIn);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void playSoundClip(Clip clip) {
+        if (clip == null || !clip.isOpen()) {
+            return;
+        }
+        if (clip.isRunning()) {
+            clip.stop();
+        }
+        clip.setFramePosition(0);
+        clip.start();
+    }
+
+    public void switchWeapon() {
+        if (isReloading) {
+            return;
+        }
+        currentWeapon = switch (currentWeapon) {
+            case MAINS_NUES -> WeaponType.COUTEAU;
+            case COUTEAU -> WeaponType.ARME_A_FEU;
+            case ARME_A_FEU -> WeaponType.MAINS_NUES;
+        };
+        System.out.println("🔫 Arme équipée : " + currentWeapon);
+    }
+
     public void attack() {
-        if (!isAttacking && currentWeapon == WeaponType.COUTEAU) {
+        if (currentWeapon == WeaponType.COUTEAU) {
             isAttacking = true;
-            attackAnimTimer = 9; // Durée de l'animation d'attaque en frames (~1/4 de seconde)
+            attackAnimTimer = knifeAttackTotalTicks;
             System.out.println("🔪 COUP DE COUTEAU !");
         }
     }
 
-    // Gestion du Dash (ton code)
+    public void startReload() {
+        if (isReloading) {
+            return;
+        }
+        if (ammoInMag >= magazineSize || reserveAmmo <= 0) {
+            return;
+        }
+        isReloading = true;
+        reloadTimer = reloadTotalTicks;
+        isShootingGun = false;
+        gunShootTimer = 0;
+        playSoundClip(reloadSoundClip);
+    }
+
+    public void addAmmo(int amount) {
+        if (amount > 0) {
+            reserveAmmo += amount;
+            if (!isReloading && ammoInMag == 0 && currentWeapon == WeaponType.ARME_A_FEU) {
+                startReload();
+            }
+        }
+    }
+
+    public int getAmmoInMag() { return ammoInMag; }
+    public int getMagazineSize() { return magazineSize; }
+    public int getReserveAmmo() { return reserveAmmo; }
+    public boolean isReloading() { return isReloading; }
+
+    public void shootGun(double worldTargetX, double worldTargetY, List<Projectile> projectiles) {
+        if (currentWeapon != WeaponType.ARME_A_FEU) {
+            return;
+        }
+
+        if (isReloading || gunCooldownTimer > 0) {
+            return;
+        }
+
+        if (ammoInMag <= 0) {
+            startReload();
+            return;
+        }
+
+        ammoInMag--;
+        isShootingGun = true;
+        gunShootTimer = gunShootTotalTicks;
+        gunCooldownTimer = gunCooldownTicks;
+        playShootSound();
+
+        double angle = Math.atan2(worldTargetY - y, worldTargetX - x);
+        double muzzleOffset = size * 0.45;
+        double spawnX = x + Math.cos(angle) * muzzleOffset;
+        double spawnY = y + Math.sin(angle) * muzzleOffset;
+
+        double bulletSpeed = 28.0;
+        int bulletDamage = 25;
+        projectiles.add(new Projectile(spawnX, spawnY, worldTargetX, worldTargetY, bulletSpeed, bulletDamage));
+
+        if (ammoInMag == 0 && reserveAmmo > 0) {
+            startReload();
+        }
+    }
+
     public void startDash(double currentDx, double currentDy) {
         if (dashCooldownTimer == 0 && !isDashing) {
             if (currentDx == 0 && currentDy == 0) {
                 dashDx = 0; dashDy = -1;
             } else {
-                double length = Math.sqrt(currentDx * currentDx + currentDy * currentDy);
+                double length = Math.hypot(currentDx, currentDy);
                 dashDx = currentDx / length;
                 dashDy = currentDy / length;
             }
             isDashing = true;
-            dashDurationTimer = 12; 
-            dashCooldownTimer = 45; 
+            dashDurationTimer = 12;
+            dashCooldownTimer = 45;
         }
     }
 
     public void updateAnimation(boolean isMoving) {
-    	if (invulnerabilityTimer > 0) invulnerabilityTimer--;
-    	
+        if (invulnerabilityTimer > 0) invulnerabilityTimer--;
+
         if (isDashing) {
             dashDurationTimer--;
             if (dashDurationTimer <= 0) isDashing = false;
@@ -120,7 +289,34 @@ public class Player {
 
         if (isAttacking) {
             attackAnimTimer--;
-            if (attackAnimTimer <= 0) isAttacking = false;
+            if (attackAnimTimer <= 0) {
+                isAttacking = false;
+                attackAnimTimer = 0;
+            }
+        }
+
+        if (gunCooldownTimer > 0) {
+            gunCooldownTimer--;
+        }
+
+        if (isShootingGun) {
+            gunShootTimer--;
+            if (gunShootTimer <= 0) {
+                isShootingGun = false;
+                gunShootTimer = 0;
+            }
+        }
+
+        if (isReloading) {
+            reloadTimer--;
+            if (reloadTimer <= 0) {
+                int needed = magazineSize - ammoInMag;
+                int loaded = Math.min(needed, reserveAmmo);
+                ammoInMag += loaded;
+                reserveAmmo -= loaded;
+                isReloading = false;
+                reloadTimer = 0;
+            }
         }
 
         animTick++;
@@ -128,7 +324,7 @@ public class Player {
             animTick = 0;
             currentAnimIndex++;
         }
-        
+
         if (isMoving) {
             currentAnimIndex %= walkSequence.length;
         } else {
@@ -136,14 +332,30 @@ public class Player {
         }
     }
 
-    public void draw(Graphics2D g2, boolean isMoving, int mouseX, int mouseY, int windowWidth, int windowHeight) {
+    public void draw(Graphics2D g2, boolean isMoving, int mouseX, int mouseY, double cameraX, double cameraY) {
         BufferedImage currentFrameImage = null;
 
-        // Choix de l'image selon l'arme et l'action (Attaque, Marche, Standing)
         if (isAttacking && currentWeapon == WeaponType.COUTEAU) {
-            int attackIndex = (9 - attackAnimTimer) / 3; // Divise les 15 frames en 3 étapes d'animation
-            if (attackIndex > 2) attackIndex = 2;
+            int elapsed = knifeAttackTotalTicks - attackAnimTimer;
+            int attackIndex = Math.min(2, elapsed / 2); // 0, 1, 2 (2 ticks par frame)
             currentFrameImage = knifeAttackFrames[attackIndex];
+        } else if (currentWeapon == WeaponType.ARME_A_FEU) {
+            if (isReloading) {
+                int elapsed = reloadTotalTicks - reloadTimer;
+                int ticksPerFrame = Math.max(1, reloadTotalTicks / 3);
+                int reloadIndex = Math.min(2, elapsed / ticksPerFrame);
+                currentFrameImage = gunReloadFrames[reloadIndex];
+            } else if (isShootingGun) {
+                int elapsed = gunShootTotalTicks - gunShootTimer;
+                int shootIndex = Math.min(2, elapsed / 2); // 2 ticks par frame : 0, 1, 2
+                currentFrameImage = gunShootFrames[shootIndex];
+            } else if (isMoving) {
+                int frameIndex = walkSequence[currentAnimIndex % walkSequence.length]; // 3 frames
+                currentFrameImage = gunWalkFrames[frameIndex];
+            } else {
+                int frameIndex = currentAnimIndex % gunStandFrames.length; // 2 frames
+                currentFrameImage = gunStandFrames[frameIndex];
+            }
         } else if (currentWeapon == WeaponType.COUTEAU) {
             if (isMoving) {
                 int frameIndex = walkSequence[currentAnimIndex % walkSequence.length];
@@ -152,7 +364,7 @@ public class Player {
                 int frameIndex = currentAnimIndex % knifeStandFrames.length;
                 currentFrameImage = knifeStandFrames[frameIndex];
             }
-        } else { // Mains nues
+        } else {
             if (isMoving) {
                 int frameIndex = walkSequence[currentAnimIndex % walkSequence.length];
                 currentFrameImage = walkFrames[frameIndex];
@@ -162,10 +374,9 @@ public class Player {
             }
         }
 
-        // Calcul de l'angle vers la souris (toujours orienté vers le curseur !)
-        double centerX = windowWidth / 2.0;
-        double centerY = windowHeight / 2.0;
-        double angle = Math.atan2(mouseY - centerY, mouseX - centerX) + Math.PI / 2;
+        double playerScreenX = x + cameraX;
+        double playerScreenY = y + cameraY;
+        double angle = Math.atan2(mouseY - playerScreenY, mouseX - playerScreenX) + Math.PI / 2;
 
         Graphics2D g2d = (Graphics2D) g2.create();
         g2d.translate(x, y);
@@ -200,31 +411,29 @@ public class Player {
         if (invulnerabilityTimer == 0 && !isDashing) {
             this.hp = Math.max(0, this.hp - amount);
             this.invulnerabilityTimer = 45;
+            playSoundClip(hurtSoundClip);
         }
     }
-
     public void resetHp() {
         this.hp = maxHp;
         this.invulnerabilityTimer = 0;
     }
-
     public WeaponType getCurrentWeapon() { return currentWeapon; }
     public void heal(int amount) { this.hp = Math.min(maxHp, this.hp + amount); }
-    private int lives = 3;
-
-    public int getLives() {
-        return lives;
-    }
-
-    public void loseLife() {
-        this.lives = Math.max(0, this.lives - 1);
-    }
-
-  
-
+    public int getLives() { return lives; }
+    public void loseLife() { this.lives = Math.max(0, this.lives - 1); }
     public void resetAll() {
         this.lives = 3;
         this.hp = this.maxHp;
         this.invulnerabilityTimer = 0;
+        this.ammoInMag = this.magazineSize;
+        this.reserveAmmo = 36;
+        this.isReloading = false;
+        this.reloadTimer = 0;
+        this.isShootingGun = false;
+        this.gunShootTimer = 0;
+        this.gunCooldownTimer = 0;
+        this.isAttacking = false;
+        this.attackAnimTimer = 0;
     }
 }

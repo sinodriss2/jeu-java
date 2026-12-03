@@ -5,58 +5,89 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.net.URL;
 import java.util.ArrayList;
 import javax.imageio.ImageIO;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
 
 public class Mob {
+    public enum ZombieType {
+        STANDARD,
+        RAPIDE_FRAGILE
+    }
+
+    private Clip hurtSoundClip;
+
+    private final ZombieType type;
     private double x, y;
     private double targetX, targetY;
-    private double speed = 1.7;
+    private final double speed;
+    private final int attackDamage;
     private int changeDirectionCooldown = 0;
-    private boolean facingLeft = false;
     private double aimAngle = 0.0;
 
     private final int size = 64;
-    private int maxHp;
+    private final int maxHp;
     private int hp;
     private int hurtFlashTimer = 0;
 
-    private ArrayList<BufferedImage> walkSprites = new ArrayList<>();
-    private ArrayList<BufferedImage> attackSprites = new ArrayList<>();
+    private final ArrayList<BufferedImage> walkSprites = new ArrayList<>();
+    private final ArrayList<BufferedImage> attackSprites = new ArrayList<>();
     private boolean isAttacking = false;
     private int animIndex = 0;
     private int animTimer = 0;
+    private int attackAnimTicksLeft = 0;
+    private int attackCooldown = 0;
+    private final int attackCooldownDuration = 35;
 
     public Mob(double startX, double startY) {
-        this(startX, startY, 60, 1.7);
+        this(startX, startY, 60, 1.7, ZombieType.STANDARD);
     }
 
     public Mob(double startX, double startY, int maxHp, double speed) {
+        this(startX, startY, maxHp, speed, ZombieType.STANDARD);
+    }
+
+    public Mob(double startX, double startY, int baseHp, double baseSpeed, ZombieType type) {
+        this.type = type != null ? type : ZombieType.STANDARD;
         this.x = startX;
         this.y = startY;
         this.targetX = startX;
         this.targetY = startY;
-        this.maxHp = maxHp;
-        this.hp = maxHp;
-        this.speed = speed;
+
+        if (this.type == ZombieType.RAPIDE_FRAGILE) {
+            this.maxHp = Math.max(15, (int) Math.round(baseHp * 0.55));
+            this.speed = baseSpeed * 1.45;
+            this.attackDamage = 35;
+        } else {
+            this.maxHp = Math.max(1, baseHp);
+            this.speed = baseSpeed;
+            this.attackDamage = 20;
+        }
+        this.hp = this.maxHp;
+
         loadSprites();
+        loadHurtSound();
     }
 
     private void loadSprites() {
+        String prefix = (type == ZombieType.RAPIDE_FRAGILE) ? "zombie2" : "zombie";
         String[] walkFiles = {
-            "/imagesSons/zombie_walk_01.png",
-            "/imagesSons/zombie_walk_02.png",
-            "/imagesSons/zombie_walk_03.png"
+            "/imagesSons/" + prefix + "_walk_01.png",
+            "/imagesSons/" + prefix + "_walk_02.png",
+            "/imagesSons/" + prefix + "_walk_03.png"
         };
         String[] attackFiles = {
-            "/imagesSons/zombie_attack_01.png",
-            "/imagesSons/zombie_attack_02.png",
-            "/imagesSons/zombie_attack_03.png"
+            "/imagesSons/" + prefix + "_attack_01.png",
+            "/imagesSons/" + prefix + "_attack_02.png",
+            "/imagesSons/" + prefix + "_attack_03.png"
         };
 
         for (String path : walkFiles) {
             try {
-                java.net.URL url = getClass().getResource(path);
+                URL url = getClass().getResource(path);
                 if (url != null) {
                     walkSprites.add(makeWhiteTransparent(ImageIO.read(url)));
                 }
@@ -67,7 +98,7 @@ public class Mob {
 
         for (String path : attackFiles) {
             try {
-                java.net.URL url = getClass().getResource(path);
+                URL url = getClass().getResource(path);
                 if (url != null) {
                     attackSprites.add(makeWhiteTransparent(ImageIO.read(url)));
                 }
@@ -75,6 +106,30 @@ public class Mob {
                 e.printStackTrace();
             }
         }
+    }
+
+    private void loadHurtSound() {
+        try {
+            URL url = getClass().getResource("/imagesSons/zombie_hurt.wav");
+            if (url != null) {
+                AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
+                hurtSoundClip = AudioSystem.getClip();
+                hurtSoundClip.open(audioIn);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void playHurtSound() {
+        if (hurtSoundClip == null || !hurtSoundClip.isOpen()) {
+            return;
+        }
+        if (hurtSoundClip.isRunning()) {
+            hurtSoundClip.stop();
+        }
+        hurtSoundClip.setFramePosition(0);
+        hurtSoundClip.start();
     }
 
     private BufferedImage makeWhiteTransparent(BufferedImage img) {
@@ -91,23 +146,56 @@ public class Mob {
         return result;
     }
 
+    public ZombieType getType() {
+        return type;
+    }
+
+    public int getAttackDamage() {
+        return attackDamage;
+    }
+
+    public boolean canAttack() {
+        return attackCooldown <= 0;
+    }
+
+    public void triggerAttack() {
+        attackCooldown = attackCooldownDuration;
+        if (!attackSprites.isEmpty()) {
+            isAttacking = true;
+            animIndex = 0;
+            animTimer = 0;
+            attackAnimTicksLeft = attackSprites.size() * 6;
+        }
+    }
+
     public void update(double playerX, double playerY, int mapWidth, int mapHeight, GameWorld world) {
         if (hurtFlashTimer > 0) hurtFlashTimer--;
+        if (attackCooldown > 0) attackCooldown--;
+
+        if (attackAnimTicksLeft > 0) {
+            attackAnimTicksLeft--;
+            isAttacking = true;
+            if (attackAnimTicksLeft == 0) {
+                isAttacking = false;
+                animIndex = 0;
+                animTimer = 0;
+            }
+        } else {
+            isAttacking = false;
+        }
 
         double distToPlayer = Math.hypot(playerX - x, playerY - y);
-        double aggroRange = 350;
+        double aggroRange = (type == ZombieType.RAPIDE_FRAGILE) ? 420 : 350;
         double dx = 0, dy = 0;
 
-        // Oriente toujours le zombie vers le joueur (ou remplace par `if (distToPlayer < aggroRange)` pour ne pivoter qu'en poursuite)
- 
         double angleToPlayer = Math.atan2(playerY - y, playerX - x);
         aimAngle = angleToPlayer;
 
         if (distToPlayer < aggroRange) {
-            dx = Math.cos(angleToPlayer) * (speed * 1.4);
-            dy = Math.sin(angleToPlayer) * (speed * 1.4);
-        }
-        else {
+            double chaseFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 1.55 : 1.4;
+            dx = Math.cos(angleToPlayer) * (speed * chaseFactor);
+            dy = Math.sin(angleToPlayer) * (speed * chaseFactor);
+        } else {
             changeDirectionCooldown--;
             if (changeDirectionCooldown <= 0) {
                 double angle = Math.random() * 2 * Math.PI;
@@ -126,55 +214,68 @@ public class Mob {
             }
         }
 
-        if (dx < -0.1) facingLeft = true;
-        else if (dx > 0.1) facingLeft = false;
-
-        // Animation d'attaque quand le zombie est proche du joueur, sinon marche
-        isAttacking = (distToPlayer < 75 && !attackSprites.isEmpty());
         ArrayList<BufferedImage> activeList = isAttacking ? attackSprites : walkSprites;
-
         if (activeList.size() > 1 && (isAttacking || Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1)) {
             animTimer++;
-            if (animTimer >= (isAttacking ? 8 : 12)) {
-                animIndex = (animIndex + 1) % activeList.size();
+            int frameDuration = isAttacking ? 6 : (type == ZombieType.RAPIDE_FRAGILE ? 8 : 12);
+            if (animTimer >= frameDuration) {
                 animTimer = 0;
+                if (isAttacking) {
+                    animIndex = Math.min(activeList.size() - 1, animIndex + 1);
+                } else {
+                    animIndex = (animIndex + 1) % activeList.size();
+                }
             }
-        } else {
+        } else if (!isAttacking) {
             animIndex = 0;
         }
 
         double nextX = Math.max(size / 2, Math.min(x + dx, mapWidth - size / 2));
-        Rectangle hitX = new Rectangle((int)(nextX - size / 2), (int)(y - size / 2), size, size);
+        Rectangle hitX = new Rectangle((int) (nextX - size / 2), (int) (y - size / 2), size, size);
         if (!world.checkCollision(hitX)) {
             x = nextX;
         }
 
         double nextY = Math.max(size / 2, Math.min(y + dy, mapHeight - size / 2));
-        Rectangle hitY = new Rectangle((int)(x - size / 2), (int)(nextY - size / 2), size, size);
+        Rectangle hitY = new Rectangle((int) (x - size / 2), (int) (nextY - size / 2), size, size);
         if (!world.checkCollision(hitY)) {
             y = nextY;
+        }
+    }
+
+    public void takeDamage(int amount, double attackerX, double attackerY, GameWorld world, int mapWidth, int mapHeight) {
+        hp = Math.max(0, hp - amount);
+        hurtFlashTimer = 8;
+        playHurtSound();
+        double angle = Math.atan2(y - attackerY, x - attackerX);
+        double kbFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 32.0 : 25.0;
+        double kbX = Math.max(size / 2, Math.min(x + Math.cos(angle) * kbFactor, mapWidth - size / 2));
+        double kbY = Math.max(size / 2, Math.min(y + Math.sin(angle) * kbFactor, mapHeight - size / 2));
+        if (!world.checkCollision(new Rectangle((int) (kbX - size / 2), (int) (y - size / 2), size, size))) {
+            x = kbX;
+        }
+        if (!world.checkCollision(new Rectangle((int) (x - size / 2), (int) (kbY - size / 2), size, size))) {
+            y = kbY;
         }
     }
 
     public void takeDamage(int amount, double attackerX, double attackerY) {
         hp = Math.max(0, hp - amount);
         hurtFlashTimer = 8;
+        playHurtSound();
         double angle = Math.atan2(y - attackerY, x - attackerX);
-        x += Math.cos(angle) * 25;
-        y += Math.sin(angle) * 25;
+        double kbFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 32.0 : 25.0;
+        x += Math.cos(angle) * kbFactor;
+        y += Math.sin(angle) * kbFactor;
     }
 
     public void draw(Graphics2D g2) {
-        int drawX = (int)(x - size / 2);
-        int drawY = (int)(y - size / 2);
+        int drawX = (int) (x - size / 2);
+        int drawY = (int) (y - size / 2);
 
         ArrayList<BufferedImage> activeList = isAttacking ? attackSprites : walkSprites;
 
-        // Si tes sprites regardent déjà vers la droite à 0 rad, utilise `aimAngle`.
-        // S'ils regardent vers le haut (vue du dessus type top-down), remplace `aimAngle` par `aimAngle + Math.PI / 2`.
-        
         AffineTransform oldTransform = g2.getTransform();
-     
         g2.rotate(aimAngle + Math.PI / 2, x, y);
 
         if (!activeList.isEmpty()) {
@@ -185,27 +286,29 @@ public class Mob {
                 g2.fillOval(drawX + 8, drawY + 8, size - 16, size - 16);
             }
         } else {
-            g2.setColor(hurtFlashTimer > 0 ? Color.WHITE : new Color(46, 125, 50));
+            Color fallback = (type == ZombieType.RAPIDE_FRAGILE) ? new Color(230, 126, 34) : new Color(46, 125, 50);
+            g2.setColor(hurtFlashTimer > 0 ? Color.WHITE : fallback);
             g2.fillOval(drawX + 8, drawY + 8, size - 16, size - 16);
             g2.setColor(Color.RED);
             g2.fillOval(drawX + 20, drawY + 22, 7, 7);
             g2.fillOval(drawX + 37, drawY + 22, 7, 7);
         }
 
-        // Restaure la transformation avant de dessiner la barre de vie (pour qu'elle reste horizontale)
         g2.setTransform(oldTransform);
 
-        // Barre de vie dynamique au-dessus du zombie
-        double ratio = (double) hp / maxHp;
+        double ratio = Math.max(0.0, Math.min(1.0, (double) hp / maxHp));
         g2.setColor(Color.DARK_GRAY);
         g2.fillRect(drawX + 6, drawY - 10, size - 12, 6);
         g2.setColor(ratio > 0.5 ? Color.GREEN : (ratio > 0.25 ? Color.ORANGE : Color.RED));
-        int hpWidth = (int)((size - 12) * ratio);
+        int hpWidth = (int) ((size - 12) * ratio);
         g2.fillRect(drawX + 6, drawY - 10, hpWidth, 6);
     }
 
-    public boolean isDead() { return hp <= 0; }
+    public boolean isDead() {
+        return hp <= 0;
+    }
+
     public Rectangle getBounds() {
-        return new Rectangle((int)(x - size / 2), (int)(y - size / 2), size, size);
+        return new Rectangle((int) (x - size / 2), (int) (y - size / 2), size, size);
     }
 }
