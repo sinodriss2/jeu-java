@@ -22,12 +22,23 @@ public class MonJeu extends JPanel {
     private final double speed = 4 * 4.0;
 
     private final int MAX_WORLDS = 4;
-    private final int WAVES_PER_WORLD = 1;
+    private final int WAVES_PER_WORLD = 3;
 
     private int currentWorld = 1;
     private int currentWave = 1;
     private int waveDelayTimer = 0;
     private boolean allWavesClearedInWorld = false;
+    private int loopCount = 1;
+
+    private boolean introDialogueShown = false;
+    private boolean world2PortalDialogueShown = false;
+    private boolean world3PortalDialogueShown = false;
+    private boolean world4EntryDialogueShown = false;
+    private boolean bossEncounterDialogueShown = false;
+    private boolean bossDefeatRevelationShown = false;
+    private boolean pendingFinalVictoryAfterDialogue = false;
+
+    private int dialogueInputCooldown = 0;
 
     private final Random random = new Random();
 
@@ -55,6 +66,7 @@ public class MonJeu extends JPanel {
     private boolean manualMusicStop = false;
     private Clip walkSoundClip;
     private Clip knifeSoundClip;
+    private Clip punchSoundClip;
     private boolean isWalkingSoundPlaying = false;
 
     public MonJeu() {
@@ -65,9 +77,6 @@ public class MonJeu extends JPanel {
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {
                 if (dialogueBox != null && dialogueBox.isActive()) {
-                    if (e.getButton() == java.awt.event.MouseEvent.BUTTON1) {
-                        dialogueBox.advanceOrSkip();
-                    }
                     return;
                 }
                 if (!menu.isActive() && !isDying && !gameOver && !victory && e.getButton() == java.awt.event.MouseEvent.BUTTON1) {
@@ -85,6 +94,7 @@ public class MonJeu extends JPanel {
 
         loadWalkSound();
         loadKnifeSound();
+        loadPunchSound();
         startWorld(1);
 
         addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
@@ -98,13 +108,17 @@ public class MonJeu extends JPanel {
             @Override
             public void keyPressed(KeyEvent e) {
                 if (dialogueBox != null && dialogueBox.isActive()) {
-                    if (e.getKeyCode() == KeyEvent.VK_SPACE || e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    if (e.getKeyCode() == KeyEvent.VK_ENTER && dialogueInputCooldown <= 0) {
                         dialogueBox.advanceOrSkip();
+                        dialogueInputCooldown = 8;
                     }
                     return;
                 }
                 if (menu.isActive()) {
                     menu.handleKeyPressed(e.getKeyCode());
+                    if (!menu.isActive() && currentWorld == 1 && !introDialogueShown) {
+                        triggerIntroDialogue();
+                    }
                     return;
                 }
                 if ((gameOver || victory) && e.getKeyCode() == KeyEvent.VK_R) {
@@ -140,6 +154,149 @@ public class MonJeu extends JPanel {
         timer.start();
     }
 
+    private void startDialogue(List<String> lines) {
+        if (dialogueBox == null || lines == null || lines.isEmpty()) {
+            return;
+        }
+        dialogueInputCooldown = 16; // ~250 ms anti-rebond à l'ouverture
+        dialogueBox.startDialogue(lines);
+    }
+
+    private String corruptMonsterVoice(String raw) {
+        StringBuilder sb = new StringBuilder(raw.length());
+        boolean upper = true;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isLetter(c)) {
+                sb.append(upper ? Character.toUpperCase(c) : Character.toLowerCase(c));
+                upper = !upper;
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private void applyGain(Clip clip, float targetDb) {
+        if (clip == null) {
+            return;
+        }
+        try {
+            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                FloatControl gainControl = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+                float clamped = Math.max(gainControl.getMinimum(), Math.min(gainControl.getMaximum(), targetDb));
+                gainControl.setValue(clamped);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int getViewWidth() {
+        return getWidth() > 0 ? getWidth() : WINDOW_WIDTH;
+    }
+
+    private int getViewHeight() {
+        return getHeight() > 0 ? getHeight() : WINDOW_HEIGHT;
+    }
+
+    private double getCurrentMoveSpeed() {
+        double weaponSpeedMult = (player != null && player.getCurrentWeapon() == Player.WeaponType.MAINS_NUES) ? 1.35 : 1.0;
+        return speed * weaponSpeedMult;
+    }
+
+    private void triggerIntroDialogue() {
+        introDialogueShown = true;
+        List<String> lines = new ArrayList<>();
+        lines.add("Je m'arrache au sommeil avec un cauchemar si violent que la douleur me brûle encore la peau.");
+        lines.add("J'avais l'impression qu'on me lacérait la poitrine... et qu'au même instant, mes propres ongles déchiraient quelqu'un.");
+        lines.add("Je me redresse d'un coup, le souffle court, chaque muscle en feu, le vide glacé autour de moi.");
+        lines.add("Des monstres partout. Pas un visage connu. Pas une voix. Juste moi, planté au milieu de ce carnage.");
+        lines.add("J'étais étendu sur l'herbe... Combien d'heures ou de jours ai-je dormi pendant que tout s'effondrait ?");
+        lines.add("Pas une entaille visible, juste cette douleur sourde qui cogne comme des bleus à vif.");
+        lines.add("Je tiens debout tant bien que mal : la douleur recule, trop vite, comme si mon corps n'avait pas le droit de flancher.");
+        lines.add("Le couteau dans une main, le pistolet dans l'autre... Ils arrivent déjà. Pas question de tomber ici.");
+        if (loopCount > 1) {
+            lines.add("... Cette douleur me paraît déjà trop familière.");
+        }
+        startDialogue(lines);
+    }
+
+    private void triggerWorld2PortalDialogue() {
+        if (world2PortalDialogueShown) return;
+        world2PortalDialogueShown = true;
+        startDialogue(List.of(
+            "Un portail s'ouvre dans l'air... comme une plaie qui s'écarte. Ça pue la mort et la cendre.",
+            "Si je veux revoir mon monde, je n'ai pas le choix. Je serre les dents et j'y plonge."
+        ));
+    }
+
+    private void triggerWorld2ArrivalDialogue() {
+        startDialogue(List.of(
+            "Un vertige m'arrache l'estomac : j'ai l'impression de m'être enfoncé plus bas, exactement au même endroit.",
+            "Mon cœur me pince à vif. Ils sont plus rapides, les griffes déjà levées. Je ne cligne pas des yeux."
+        ));
+    }
+
+    private void triggerWorld3PortalDialogue() {
+        if (world3PortalDialogueShown) return;
+        world3PortalDialogueShown = true;
+        startDialogue(List.of(
+            "Encore un portail... J'ai la nausée de sentir que je m'enfonce encore plus loin, mais je ne lâcherai pas.",
+            "Plus rapides, plus tranchants... J'en ai ras le bol de saigner pour rien ! Qu'ils viennent !"
+        ));
+    }
+
+    private void triggerWorld4EntryDialogue() {
+        if (world4EntryDialogueShown) return;
+        world4EntryDialogueShown = true;
+        startDialogue(List.of(
+            "Ce portail a quelque chose d'insupportable, comme une descente sans retour au fond d'une fosse.",
+            "MERDE... C'EST QUOI CET ENDROIT ?! L'ENFER ?! C'EST QUOI CES SYMBOLES QUI ME GLACENT LE SANG ?!",
+            "Les larmes me montent aux yeux, mais je les ravale sec. Je respire à fond. Une dernière fois."
+        ));
+    }
+
+    private void triggerBossEncounterDialogue() {
+        if (bossEncounterDialogueShown) return;
+        bossEncounterDialogueShown = true;
+        startDialogue(List.of(
+            "Quelque chose de long, noir, acéré fend l'air vers moi à une vitesse folle.",
+            "- " + corruptMonsterVoice("VOiLa Le MaLhEuReUx DeStIn s'AcCoMpLiR..."),
+            "- Qui es-tu ?! C'est toi qui as tout brisé, tout souillé de sang ?!",
+            "- " + corruptMonsterVoice("Je SuIs La CaUsE eT jE nE lE sUiS pAs... jE pEuX l'ArReTeR eT jE nE lE pEuX pAs..."),
+            "- " + corruptMonsterVoice("Je Ne FaIs Du MaL qU'a MoI-mEmE, aU fOnD... eT a ToI aUsSi, MaLhEuReUsEmEnT..."),
+            "- " + corruptMonsterVoice("HeLaS... lE dEsTiN dOiT eTrE aCcOmPlI. Je VaIs Te TuEr.") + "  /  - Essaie donc de me prendre !"
+        ));
+    }
+
+    private void triggerBossDefeatRevelationDialogue() {
+        if (bossDefeatRevelationShown) return;
+        bossDefeatRevelationShown = true;
+        pendingFinalVictoryAfterDialogue = true;
+
+        List<String> lines = new ArrayList<>();
+        lines.add("Avant même de s'écraser au sol, la cause de tout ce cauchemar m'ouvre la poitrine d'un coup tranchant.");
+        lines.add("Un cri m'arrache la gorge, brutal, insoutenable. Mon cœur est frappé de plein fouet.");
+        lines.add("- AGHHHH !  /  - " + corruptMonsterVoice("VOiLa MaInTeNaNt Le DeStIn AcCoMpLi..."));
+        lines.add("- " + corruptMonsterVoice("Tu SaIs... jE sAiS tReS bIeN cE qUe Tu ReSsEnS. ToUt Ce QuE t'As VeCu DePuIs Le DeBuT..."));
+        lines.add("- " + corruptMonsterVoice("Je SuIs TeLleMeNt DeSoLe PoUr ToI... jE sUiS tElLeMeNt DeSoLe PoUr MoI..."));
+        lines.add("- " + corruptMonsterVoice("Tu SeRaS mOi DaNs Le FuTuR. Je SuIs ToI dAnS lE pAsSe. ToUs CeS mOnStReS sOnT tOi Et MoI..."));
+        lines.add("La déchirure me brûle, pourtant une force glaciale m'envahit... Ce n'est pas humain.");
+        lines.add("- " + corruptMonsterVoice("Tu Te SoUvIeNs Du ReVe De La LaCeRaTiOn ? J'aI eU eXaCtEmEnT lE mEmE..."));
+        lines.add("- " + corruptMonsterVoice("ChAqUe PoRtE t'EmMeNaIt DaNs UnE dImEnSiOn PlUs EmMeLeE a La MaLeDiCtIoN..."));
+        lines.add("- " + corruptMonsterVoice("Je SuIs Le NuMeRo 12 498... oN eSt CoInCe IcI dEpUiS cE nOmBrE-lA. PaS dE sOrTiE..."));
+        lines.add("- " + corruptMonsterVoice("A cHaQuE fOiS, uN nOuVeAu MoI, uN nOuVeAu ToI aPpArAiT aU nIvEaU sUpErIeUr..."));
+        lines.add("- " + corruptMonsterVoice("On A fAiT dEs BoUcLeS pArCe QuE c'EtAiT lE sEuL mOyEn De ViVrE : pOuR qUe Je ViVe, Tu DoIs ViVrE..."));
+        lines.add("- " + corruptMonsterVoice("PoUr QuE tU vIvEs, Je DoIs MoUrIr... eN cOmBaTtAnT, cOmMe ScEnArIsE..."));
+        if (loopCount > 1) {
+            lines.add("- " + corruptMonsterVoice("Tu ReCoMmEnCeS eNcOrE (bOuClE " + loopCount + ")... MeMe En ReCoMmEnCaNt, La BoUcLe Te RaTtRaPe..."));
+        }
+        lines.add("Mes mains s'allongent, se durcissent en pointes. Plus une goutte de sang : mes plaies sont sèches, moisies.");
+        lines.add("Mon œil gauche lâche comme s'il sortait de sa place. Il est mort... et je deviens lui.");
+        lines.add("Je ne peux ni mourir ni me sauver. Condamné à jamais par : La Lacération Maléfique.");
+        startDialogue(lines);
+    }
+
     private void startWorld(int worldNumber) {
         this.currentWorld = Math.max(1, Math.min(MAX_WORLDS, worldNumber));
         this.currentWave = 1;
@@ -161,6 +318,14 @@ public class MonJeu extends JPanel {
         portal.setVisible(false);
 
         spawnWave(this.currentWorld, this.currentWave);
+
+        if (this.currentWorld == 1 && !menu.isActive() && !introDialogueShown) {
+            triggerIntroDialogue();
+        } else if (this.currentWorld == 2) {
+            triggerWorld2ArrivalDialogue();
+        } else if (this.currentWorld == 4) {
+            triggerWorld4EntryDialogue();
+        }
     }
 
     private void playMusicForWorld(int worldNumber) {
@@ -190,12 +355,7 @@ public class MonJeu extends JPanel {
                         musicClip.loop(Clip.LOOP_CONTINUOUSLY);
                     }
                 });
-                try {
-                    FloatControl gainControl =
-                        (FloatControl) musicClip.getControl(FloatControl.Type.MASTER_GAIN);
-                    gainControl.setValue(-15.0f);
-                } catch (Exception ignored) {
-                }
+                applyGain(musicClip, 1.5f);
                 musicClip.loop(Clip.LOOP_CONTINUOUSLY);
             }
         } catch (Exception e) {
@@ -220,17 +380,30 @@ public class MonJeu extends JPanel {
         int mobCount = 3 + (waveNumber * 2) + (worldNumber - 1) * 2;
         int baseHp = 50 + (worldNumber - 1) * 35 + (waveNumber - 1) * 15;
         double baseSpeed = 1.6 + (worldNumber - 1) * 0.25 + (waveNumber - 1) * 0.12;
-        double fastChance = (waveNumber >= 2) ? Math.min(0.75, 0.30 + (worldNumber - 1) * 0.10 + (waveNumber - 2) * 0.10) : 0.0;
 
         for (int i = 0; i < mobCount; i++) {
             Point spawnPos = findRandomSpawnPoint(220.0);
-            Mob.ZombieType type = (random.nextDouble() < fastChance)
-                ? Mob.ZombieType.RAPIDE_FRAGILE
-                : Mob.ZombieType.STANDARD;
-            mobs.add(new Mob(spawnPos.x, spawnPos.y, baseHp, baseSpeed, type));
+            Mob.ZombieType type = switch (worldNumber) {
+                case 1 -> Mob.ZombieType.STANDARD;
+                case 2 -> Mob.ZombieType.RAPIDE_FRAGILE;
+                case 3 -> Mob.ZombieType.RAPIDE_TRANCHANT;
+                case 4 -> switch (i % 3) {
+                    case 0 -> Mob.ZombieType.STANDARD;
+                    case 1 -> Mob.ZombieType.RAPIDE_FRAGILE;
+                    default -> Mob.ZombieType.RAPIDE_TRANCHANT;
+                };
+                default -> Mob.ZombieType.STANDARD;
+            };
+            mobs.add(new Mob(spawnPos.x, spawnPos.y, baseHp, baseSpeed, type, false));
         }
 
-        System.out.println("🌊 Monde " + worldNumber + "/" + MAX_WORLDS + " - Vague " + waveNumber + "/" + WAVES_PER_WORLD + " (" + mobCount + " monstres)");
+        if (worldNumber == 4 && waveNumber == WAVES_PER_WORLD) {
+            Point bossPos = findRandomSpawnPoint(350.0);
+            mobs.add(new Mob(bossPos.x, bossPos.y, baseHp, baseSpeed, Mob.ZombieType.BOSS, true));
+            triggerBossEncounterDialogue();
+        }
+
+        System.out.println("🌊 Monde " + worldNumber + "/" + MAX_WORLDS + " - Vague " + waveNumber + "/" + WAVES_PER_WORLD + " (" + mobs.size() + " monstres)");
     }
 
     private Point findRandomSpawnPoint(double minDistanceFromPlayer) {
@@ -255,19 +428,42 @@ public class MonJeu extends JPanel {
         return new Point(margin + random.nextInt(MAP_WIDTH - margin * 2), margin + random.nextInt(MAP_HEIGHT - margin * 2));
     }
 
+    private void playSoundClip(Clip clip) {
+        if (clip == null || !clip.isOpen()) {
+            return;
+        }
+        if (clip.isRunning()) {
+            clip.stop();
+        }
+        clip.setFramePosition(0);
+        clip.start();
+    }
+
     private void handlePlayerAttack() {
         System.out.println("🖱️ Clic gauche -> arme = " + player.getCurrentWeapon());
         double cameraX = getClampedCameraX();
         double cameraY = getClampedCameraY();
 
-        if (player.getCurrentWeapon() == Player.WeaponType.COUTEAU) {
-            if (knifeSoundClip != null) {
-                if (knifeSoundClip.isRunning()) {
-                    knifeSoundClip.stop();
+        if (player.getCurrentWeapon() == Player.WeaponType.MAINS_NUES) {
+            playSoundClip(punchSoundClip);
+
+            double playerScreenX = player.getX() + cameraX;
+            double playerScreenY = player.getY() + cameraY;
+            double angle = Math.atan2(mouseY - playerScreenY, mouseX - playerScreenX);
+            int reach = 58;
+            int damage = 15;
+
+            double hitCenterX = player.getX() + Math.cos(angle) * reach;
+            double hitCenterY = player.getY() + Math.sin(angle) * reach;
+            Rectangle attackBox = new Rectangle((int)(hitCenterX - 42), (int)(hitCenterY - 42), 84, 84);
+
+            for (Mob mob : mobs) {
+                if (attackBox.intersects(mob.getBounds())) {
+                    mob.takeDamage(damage, player.getX(), player.getY(), world, MAP_WIDTH, MAP_HEIGHT);
                 }
-                knifeSoundClip.setFramePosition(0);
-                knifeSoundClip.start();
             }
+        } else if (player.getCurrentWeapon() == Player.WeaponType.COUTEAU) {
+            playSoundClip(knifeSoundClip);
 
             double playerScreenX = player.getX() + cameraX;
             double playerScreenY = player.getY() + cameraY;
@@ -293,23 +489,35 @@ public class MonJeu extends JPanel {
     }
 
     private double getClampedCameraX() {
-        double rawCameraX = (WINDOW_WIDTH / 2.0) - player.getX();
-        double minCameraX = Math.min(0.0, WINDOW_WIDTH - MAP_WIDTH);
+        int viewW = getViewWidth();
+        double rawCameraX = (viewW / 2.0) - player.getX();
+        double minCameraX = Math.min(0.0, viewW - MAP_WIDTH);
         return Math.max(minCameraX, Math.min(0.0, rawCameraX));
     }
 
     private double getClampedCameraY() {
-        double rawCameraY = (WINDOW_HEIGHT / 2.0) - player.getY();
-        double minCameraY = Math.min(0.0, WINDOW_HEIGHT - MAP_HEIGHT);
+        int viewH = getViewHeight();
+        double rawCameraY = (viewH / 2.0) - player.getY();
+        double minCameraY = Math.min(0.0, viewH - MAP_HEIGHT);
         return Math.max(minCameraY, Math.min(0.0, rawCameraY));
     }
 
     private void restartGame() {
+        loopCount++;
         gameOver = false;
         victory = false;
         isDying = false;
         deathAnimTimer = 0;
         portalCooldown = 0;
+        pendingFinalVictoryAfterDialogue = false;
+
+        introDialogueShown = false;
+        world2PortalDialogueShown = false;
+        world3PortalDialogueShown = false;
+        world4EntryDialogueShown = false;
+        bossEncounterDialogueShown = false;
+        bossDefeatRevelationShown = false;
+
         ammoPickups.clear();
         pressedKeys.clear();
         player.resetAll();
@@ -323,6 +531,7 @@ public class MonJeu extends JPanel {
                 AudioInputStream audioIn = AudioSystem.getAudioInputStream(walkSoundUrl);
                 walkSoundClip = AudioSystem.getClip();
                 walkSoundClip.open(audioIn);
+                applyGain(walkSoundClip, 5.0f);
             }
         } catch (Exception e) { e.printStackTrace(); }
     }
@@ -334,6 +543,21 @@ public class MonJeu extends JPanel {
                 AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
                 knifeSoundClip = AudioSystem.getClip();
                 knifeSoundClip.open(audioIn);
+                applyGain(knifeSoundClip, 1.5f);
+            }
+        } catch (Exception e) { e.printStackTrace(); }
+    }
+
+    private void loadPunchSound() {
+        try {
+            URL url = getClass().getResource("/imagesSons/punch_air.wav");
+            if (url != null) {
+                AudioInputStream audioIn = AudioSystem.getAudioInputStream(url);
+                punchSoundClip = AudioSystem.getClip();
+                punchSoundClip.open(audioIn);
+                applyGain(punchSoundClip, 4.5f);
+            } else {
+                System.err.println("⚠️ Son coup de poing introuvable : /imagesSons/punch_air.wav");
             }
         } catch (Exception e) { e.printStackTrace(); }
     }
@@ -345,6 +569,10 @@ public class MonJeu extends JPanel {
     }
 
     private void updateGame() {
+        if (dialogueInputCooldown > 0) {
+            dialogueInputCooldown--;
+        }
+
         if (menu.isActive() || gameOver || victory) {
             stopWalkSound();
             return;
@@ -353,6 +581,12 @@ public class MonJeu extends JPanel {
         if (dialogueBox != null && dialogueBox.isActive()) {
             stopWalkSound();
             dialogueBox.update();
+            return;
+        }
+
+        if (pendingFinalVictoryAfterDialogue) {
+            pendingFinalVictoryAfterDialogue = false;
+            victory = true;
             return;
         }
 
@@ -384,11 +618,12 @@ public class MonJeu extends JPanel {
             return;
         }
 
+        double activeSpeed = getCurrentMoveSpeed();
         double dx = 0, dy = 0;
-        if (pressedKeys.contains(KeyEvent.VK_UP) || pressedKeys.contains(KeyEvent.VK_Z)) { dy -= speed; }
-        if (pressedKeys.contains(KeyEvent.VK_DOWN) || pressedKeys.contains(KeyEvent.VK_S)) { dy += speed; }
-        if (pressedKeys.contains(KeyEvent.VK_LEFT) || pressedKeys.contains(KeyEvent.VK_Q)) { dx -= speed; }
-        if (pressedKeys.contains(KeyEvent.VK_RIGHT) || pressedKeys.contains(KeyEvent.VK_D)) { dx += speed; }
+        if (pressedKeys.contains(KeyEvent.VK_UP) || pressedKeys.contains(KeyEvent.VK_Z)) { dy -= activeSpeed; }
+        if (pressedKeys.contains(KeyEvent.VK_DOWN) || pressedKeys.contains(KeyEvent.VK_S)) { dy += activeSpeed; }
+        if (pressedKeys.contains(KeyEvent.VK_LEFT) || pressedKeys.contains(KeyEvent.VK_Q)) { dx -= activeSpeed; }
+        if (pressedKeys.contains(KeyEvent.VK_RIGHT) || pressedKeys.contains(KeyEvent.VK_D)) { dx += activeSpeed; }
 
         if (dx != 0 && dy != 0) {
             dx *= 0.7071;
@@ -400,7 +635,7 @@ public class MonJeu extends JPanel {
         }
 
         if (player.isDashing()) {
-            double dashSpeed = speed * 3.5;
+            double dashSpeed = activeSpeed * 3.5;
             dx = player.getDashDx() * dashSpeed;
             dy = player.getDashDy() * dashSpeed;
         }
@@ -492,16 +727,18 @@ public class MonJeu extends JPanel {
                     waveDelayTimer = 0;
                     currentWave++;
                     spawnWave(currentWorld, currentWave);
-                    if (currentWave == WAVES_PER_WORLD) {
-                        dialogueBox.startDialogue(List.of("Attention : dernière vague du monde " + currentWorld + " !"));
-                    }
                 }
             } else {
                 allWavesClearedInWorld = true;
                 if (currentWorld < MAX_WORLDS) {
                     portal.setVisible(true);
+                    if (currentWorld == 1) {
+                        triggerWorld2PortalDialogue();
+                    } else if (currentWorld == 2) {
+                        triggerWorld3PortalDialogue();
+                    }
                 } else {
-                    victory = true;
+                    triggerBossDefeatRevelationDialogue();
                 }
             }
         }
@@ -511,7 +748,7 @@ public class MonJeu extends JPanel {
                 portalCooldown = 30;
                 startWorld(currentWorld + 1);
             } else {
-                victory = true;
+                triggerBossDefeatRevelationDialogue();
             }
         }
     }
@@ -551,8 +788,11 @@ public class MonJeu extends JPanel {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
 
+        int viewW = getViewWidth();
+        int viewH = getViewHeight();
+
         if (menu.isActive()) {
-            menu.draw(g2, WINDOW_WIDTH, WINDOW_HEIGHT);
+            menu.draw(g2, viewW, viewH);
             return;
         }
 
@@ -616,19 +856,23 @@ public class MonJeu extends JPanel {
 
         if (gameOver || victory) {
             g2.setColor(new Color(0, 0, 0, 190));
-            g2.fillRect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT);
+            g2.fillRect(0, 0, viewW, viewH);
 
             g2.setFont(new Font("Arial", Font.BOLD, 38));
-            g2.setColor(victory ? new Color(46, 204, 113) : new Color(231, 76, 60));
-            g2.drawString(victory ? "VICTOIRE !" : "GAME OVER", WINDOW_WIDTH / 2 - 110, WINDOW_HEIGHT / 2 - 10);
+            g2.setColor(victory ? new Color(231, 76, 60) : new Color(231, 76, 60));
+            String endTitle = victory ? "LA LACÉRATION MALÉFIQUE" : "tU n'Es pAS moRT...";
+            FontMetrics titleFm = g2.getFontMetrics();
+            g2.drawString(endTitle, (viewW - titleFm.stringWidth(endTitle)) / 2, viewH / 2 - 10);
 
             g2.setFont(new Font("Arial", Font.PLAIN, 16));
             g2.setColor(Color.WHITE);
-            g2.drawString("Appuie sur R pour recommencer depuis le début", WINDOW_WIDTH / 2 - 165, WINDOW_HEIGHT / 2 + 30);
+            String restartMsg = "Appuie sur R pour te réveiller de nouveau";
+            FontMetrics subFm = g2.getFontMetrics();
+            g2.drawString(restartMsg, (viewW - subFm.stringWidth(restartMsg)) / 2, viewH / 2 + 30);
         }
 
         if (dialogueBox != null) {
-            dialogueBox.draw(g2, WINDOW_WIDTH, WINDOW_HEIGHT);
+            dialogueBox.draw(g2, viewW, viewH);
         }
     }
 }

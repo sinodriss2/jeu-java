@@ -12,7 +12,7 @@ public class DialogueBox {
 
     private int visibleChars = 0;
     private int charTick = 0;
-    private final int ticksPerChar = 2; // Plus petit = lettres plus rapides
+    private final int ticksPerChar = 2;
     private int beepCounter = 0;
 
     private boolean active = false;
@@ -36,7 +36,6 @@ public class DialogueBox {
         } catch (Exception ignored) {
         }
 
-        // Repli automatique si /imagesSons/bip.wav n'existe pas encore
         try {
             float sampleRate = 22050f;
             int durationMs = 35;
@@ -136,6 +135,49 @@ public class DialogueBox {
         return true;
     }
 
+    private List<String> wrapText(String text, FontMetrics fm, int maxWidth) {
+        List<String> wrapped = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            wrapped.add("");
+            return wrapped;
+        }
+
+        String[] words = text.split(" ");
+        StringBuilder current = new StringBuilder();
+
+        for (String word : words) {
+            String candidate = current.length() == 0 ? word : current + " " + word;
+            if (fm.stringWidth(candidate) <= maxWidth) {
+                current.setLength(0);
+                current.append(candidate);
+            } else {
+                if (current.length() > 0) {
+                    wrapped.add(current.toString());
+                    current.setLength(0);
+                }
+                if (fm.stringWidth(word) > maxWidth) {
+                    StringBuilder part = new StringBuilder();
+                    for (int i = 0; i < word.length(); i++) {
+                        char ch = word.charAt(i);
+                        if (fm.stringWidth(part.toString() + ch) > maxWidth && part.length() > 0) {
+                            wrapped.add(part.toString());
+                            part.setLength(0);
+                        }
+                        part.append(ch);
+                    }
+                    current.append(part);
+                } else {
+                    current.append(word);
+                }
+            }
+        }
+
+        if (current.length() > 0) {
+            wrapped.add(current.toString());
+        }
+        return wrapped;
+    }
+
     public void draw(Graphics2D g2, int windowWidth, int windowHeight) {
         if (!active || currentLineIndex >= lines.size()) {
             return;
@@ -145,10 +187,10 @@ public class DialogueBox {
         String displayed = currentLine.substring(0, Math.min(visibleChars, currentLine.length()));
 
         int boxMargin = 20;
-        int boxHeight = 105;
+        int boxHeight = 115;
         int boxX = boxMargin;
         int boxY = windowHeight - boxHeight - boxMargin;
-        int boxWidth = windowWidth - (boxMargin * 2);
+        int boxWidth = Math.max(120, windowWidth - (boxMargin * 2));
 
         g2.setColor(new Color(18, 22, 32, 235));
         g2.fillRoundRect(boxX, boxY, boxWidth, boxHeight, 12, 12);
@@ -157,15 +199,29 @@ public class DialogueBox {
         g2.setStroke(new BasicStroke(2.5f));
         g2.drawRoundRect(boxX, boxY, boxWidth, boxHeight, 12, 12);
 
+        Font textFont = new Font("Arial", Font.BOLD, 14);
+        g2.setFont(textFont);
         g2.setColor(Color.WHITE);
-        g2.setFont(new Font("Arial", Font.BOLD, 14));
-        g2.drawString(displayed, boxX + 16, boxY + 34);
+        FontMetrics fm = g2.getFontMetrics(textFont);
+
+        int maxTextWidth = Math.max(40, boxWidth - 32);
+        List<String> wrappedLines = wrapText(displayed, fm, maxTextWidth);
+
+        int textY = boxY + 28;
+        int lineHeight = fm.getHeight() + 2;
+        int maxLines = Math.max(1, (boxHeight - 46) / lineHeight);
+
+        for (int i = 0; i < Math.min(wrappedLines.size(), maxLines); i++) {
+            g2.drawString(wrappedLines.get(i), boxX + 16, textY + (i * lineHeight));
+        }
 
         g2.setFont(new Font("Arial", Font.ITALIC, 11));
         g2.setColor(new Color(200, 200, 210));
         String hint = (visibleChars < currentLine.length())
-                ? "[ESPACE / CLIC] Tout afficher"
-                : "[ESPACE / CLIC] Continuer (" + (currentLineIndex + 1) + "/" + lines.size() + ")";
-        g2.drawString(hint, boxX + boxWidth - 210, boxY + boxHeight - 12);
+                ? "[Entrée] Tout afficher"
+                : "[Entrée] Continuer (" + (currentLineIndex + 1) + "/" + lines.size() + ")";
+        FontMetrics hintFm = g2.getFontMetrics();
+        int hintX = Math.max(boxX + 12, boxX + boxWidth - hintFm.stringWidth(hint) - 16);
+        g2.drawString(hint, hintX, boxY + boxHeight - 10);
     }
 }

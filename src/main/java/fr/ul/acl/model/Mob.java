@@ -1,6 +1,7 @@
 package fr.ul.acl.model;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
@@ -15,23 +16,29 @@ import javax.sound.sampled.Clip;
 public class Mob {
     public enum ZombieType {
         STANDARD,
-        RAPIDE_FRAGILE
+        RAPIDE_FRAGILE,
+        RAPIDE_TRANCHANT,
+        BOSS
     }
 
     private Clip hurtSoundClip;
 
     private final ZombieType type;
+    private final boolean isBoss;
     private double x, y;
-    private double targetX, targetY;
     private final double speed;
     private final int attackDamage;
-    private int changeDirectionCooldown = 0;
     private double aimAngle = 0.0;
 
-    private final int size = 64;
+    private int size = 64;
     private final int maxHp;
     private int hp;
     private int hurtFlashTimer = 0;
+
+    private boolean bossCharging = true;
+    private int bossStateTimer = 0;
+    private final int bossChargeDuration = 55;
+    private final int bossRestDuration = 45;
 
     private final ArrayList<BufferedImage> walkSprites = new ArrayList<>();
     private final ArrayList<BufferedImage> attackSprites = new ArrayList<>();
@@ -40,31 +47,49 @@ public class Mob {
     private int animTimer = 0;
     private int attackAnimTicksLeft = 0;
     private int attackCooldown = 0;
-    private final int attackCooldownDuration = 35;
+    private final int attackCooldownDuration;
 
     public Mob(double startX, double startY) {
-        this(startX, startY, 60, 1.7, ZombieType.STANDARD);
+        this(startX, startY, 60, 1.7, ZombieType.STANDARD, false);
     }
 
     public Mob(double startX, double startY, int maxHp, double speed) {
-        this(startX, startY, maxHp, speed, ZombieType.STANDARD);
+        this(startX, startY, maxHp, speed, ZombieType.STANDARD, false);
     }
 
     public Mob(double startX, double startY, int baseHp, double baseSpeed, ZombieType type) {
+        this(startX, startY, baseHp, baseSpeed, type, type == ZombieType.BOSS);
+    }
+
+    public Mob(double startX, double startY, int baseHp, double baseSpeed, ZombieType type, boolean isBoss) {
         this.type = type != null ? type : ZombieType.STANDARD;
+        this.isBoss = isBoss || this.type == ZombieType.BOSS;
         this.x = startX;
         this.y = startY;
-        this.targetX = startX;
-        this.targetY = startY;
 
-        if (this.type == ZombieType.RAPIDE_FRAGILE) {
+        if (this.isBoss) {
+            this.size = 96;
+            this.maxHp = Math.max(480, baseHp * 8);
+            this.speed = baseSpeed * 1.35;
+            this.attackDamage = 999;
+            this.attackCooldownDuration = 20;
+            this.bossCharging = true;
+            this.bossStateTimer = this.bossChargeDuration;
+        } else if (this.type == ZombieType.RAPIDE_TRANCHANT) {
+            this.maxHp = Math.max(10, (int) Math.round(baseHp * 0.35));
+            this.speed = baseSpeed * 1.85;
+            this.attackDamage = 50;
+            this.attackCooldownDuration = 24;
+        } else if (this.type == ZombieType.RAPIDE_FRAGILE) {
             this.maxHp = Math.max(15, (int) Math.round(baseHp * 0.55));
             this.speed = baseSpeed * 1.45;
             this.attackDamage = 35;
+            this.attackCooldownDuration = 35;
         } else {
             this.maxHp = Math.max(1, baseHp);
             this.speed = baseSpeed;
             this.attackDamage = 20;
+            this.attackCooldownDuration = 35;
         }
         this.hp = this.maxHp;
 
@@ -72,17 +97,24 @@ public class Mob {
         loadHurtSound();
     }
 
+    private String getSpritePrefix() {
+        if (isBoss || type == ZombieType.BOSS) {
+            return "zombie4";
+        }
+        return switch (type) {
+            case RAPIDE_TRANCHANT -> "zombie3";
+            case RAPIDE_FRAGILE -> "zombie2";
+            case STANDARD -> "zombie";
+            case BOSS -> "zombie4";
+        };
+    }
+
     private void loadSprites() {
-        String prefix = (type == ZombieType.RAPIDE_FRAGILE) ? "zombie2" : "zombie";
+        String prefix = getSpritePrefix();
         String[] walkFiles = {
             "/imagesSons/" + prefix + "_walk_01.png",
             "/imagesSons/" + prefix + "_walk_02.png",
             "/imagesSons/" + prefix + "_walk_03.png"
-        };
-        String[] attackFiles = {
-            "/imagesSons/" + prefix + "_attack_01.png",
-            "/imagesSons/" + prefix + "_attack_02.png",
-            "/imagesSons/" + prefix + "_attack_03.png"
         };
 
         for (String path : walkFiles) {
@@ -90,20 +122,30 @@ public class Mob {
                 URL url = getClass().getResource(path);
                 if (url != null) {
                     walkSprites.add(makeWhiteTransparent(ImageIO.read(url)));
+                } else {
+                    System.err.println("⚠️ Sprite mob introuvable : " + path);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             }
         }
 
-        for (String path : attackFiles) {
-            try {
-                URL url = getClass().getResource(path);
-                if (url != null) {
-                    attackSprites.add(makeWhiteTransparent(ImageIO.read(url)));
+        if (!isBoss) {
+            String[] attackFiles = {
+                "/imagesSons/" + prefix + "_attack_01.png",
+                "/imagesSons/" + prefix + "_attack_02.png",
+                "/imagesSons/" + prefix + "_attack_03.png"
+            };
+
+            for (String path : attackFiles) {
+                try {
+                    URL url = getClass().getResource(path);
+                    if (url != null) {
+                        attackSprites.add(makeWhiteTransparent(ImageIO.read(url)));
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
                 }
-            } catch (Exception e) {
-                e.printStackTrace();
             }
         }
     }
@@ -150,6 +192,10 @@ public class Mob {
         return type;
     }
 
+    public boolean isBoss() {
+        return isBoss;
+    }
+
     public int getAttackDamage() {
         return attackDamage;
     }
@@ -160,11 +206,11 @@ public class Mob {
 
     public void triggerAttack() {
         attackCooldown = attackCooldownDuration;
-        if (!attackSprites.isEmpty()) {
+        if (!isBoss && !attackSprites.isEmpty()) {
             isAttacking = true;
             animIndex = 0;
             animTimer = 0;
-            attackAnimTicksLeft = attackSprites.size() * 6;
+            attackAnimTicksLeft = attackSprites.size() * 5;
         }
     }
 
@@ -184,40 +230,46 @@ public class Mob {
             isAttacking = false;
         }
 
-        double distToPlayer = Math.hypot(playerX - x, playerY - y);
-        double aggroRange = (type == ZombieType.RAPIDE_FRAGILE) ? 420 : 350;
         double dx = 0, dy = 0;
-
+        double distToPlayer = Math.hypot(playerX - x, playerY - y);
         double angleToPlayer = Math.atan2(playerY - y, playerX - x);
         aimAngle = angleToPlayer;
 
-        if (distToPlayer < aggroRange) {
-            double chaseFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 1.55 : 1.4;
-            dx = Math.cos(angleToPlayer) * (speed * chaseFactor);
-            dy = Math.sin(angleToPlayer) * (speed * chaseFactor);
-        } else {
-            changeDirectionCooldown--;
-            if (changeDirectionCooldown <= 0) {
-                double angle = Math.random() * 2 * Math.PI;
-                double distance = 60 + Math.random() * 120;
-                targetX = Math.max(size, Math.min(mapWidth - size, x + Math.cos(angle) * distance));
-                targetY = Math.max(size, Math.min(mapHeight - size, y + Math.sin(angle) * distance));
-                changeDirectionCooldown = 150;
+        if (isBoss) {
+            bossStateTimer--;
+            if (bossStateTimer <= 0) {
+                bossCharging = !bossCharging;
+                bossStateTimer = bossCharging ? bossChargeDuration : bossRestDuration;
             }
 
-            double dirX = targetX - x;
-            double dirY = targetY - y;
-            double dist = Math.hypot(dirX, dirY);
-            if (dist > 2) {
-                dx = (dirX / dist) * speed;
-                dy = (dirY / dist) * speed;
+            if (bossCharging && distToPlayer > 1.0) {
+                double rushFactor = 5.2;
+                dx = Math.cos(angleToPlayer) * (speed * rushFactor);
+                dy = Math.sin(angleToPlayer) * (speed * rushFactor);
             }
+        } else if (distToPlayer > 1.0) {
+            double chaseFactor = switch (type) {
+                case RAPIDE_TRANCHANT -> 1.75;
+                case RAPIDE_FRAGILE -> 1.55;
+                case STANDARD -> 1.4;
+                case BOSS -> 1.4;
+            };
+            dx = Math.cos(angleToPlayer) * (speed * chaseFactor);
+            dy = Math.sin(angleToPlayer) * (speed * chaseFactor);
         }
 
         ArrayList<BufferedImage> activeList = isAttacking ? attackSprites : walkSprites;
-        if (activeList.size() > 1 && (isAttacking || Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1)) {
+        boolean shouldAnimate = isBoss
+            ? (bossCharging && (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1))
+            : (activeList.size() > 1 && (isAttacking || Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1));
+
+        if (activeList.size() > 1 && shouldAnimate) {
             animTimer++;
-            int frameDuration = isAttacking ? 6 : (type == ZombieType.RAPIDE_FRAGILE ? 8 : 12);
+            int frameDuration = isBoss ? 3 : (isAttacking ? 5 : switch (type) {
+                case RAPIDE_TRANCHANT -> 6;
+                case RAPIDE_FRAGILE -> 8;
+                case STANDARD, BOSS -> 12;
+            });
             if (animTimer >= frameDuration) {
                 animTimer = 0;
                 if (isAttacking) {
@@ -247,8 +299,17 @@ public class Mob {
         hp = Math.max(0, hp - amount);
         hurtFlashTimer = 8;
         playHurtSound();
+
+        if (isBoss) {
+            return;
+        }
+
         double angle = Math.atan2(y - attackerY, x - attackerX);
-        double kbFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 32.0 : 25.0;
+        double kbFactor = switch (type) {
+            case RAPIDE_TRANCHANT -> 36.0;
+            case RAPIDE_FRAGILE -> 32.0;
+            case STANDARD, BOSS -> 25.0;
+        };
         double kbX = Math.max(size / 2, Math.min(x + Math.cos(angle) * kbFactor, mapWidth - size / 2));
         double kbY = Math.max(size / 2, Math.min(y + Math.sin(angle) * kbFactor, mapHeight - size / 2));
         if (!world.checkCollision(new Rectangle((int) (kbX - size / 2), (int) (y - size / 2), size, size))) {
@@ -263,8 +324,17 @@ public class Mob {
         hp = Math.max(0, hp - amount);
         hurtFlashTimer = 8;
         playHurtSound();
+
+        if (isBoss) {
+            return;
+        }
+
         double angle = Math.atan2(y - attackerY, x - attackerX);
-        double kbFactor = (type == ZombieType.RAPIDE_FRAGILE) ? 32.0 : 25.0;
+        double kbFactor = switch (type) {
+            case RAPIDE_TRANCHANT -> 36.0;
+            case RAPIDE_FRAGILE -> 32.0;
+            case STANDARD, BOSS -> 25.0;
+        };
         x += Math.cos(angle) * kbFactor;
         y += Math.sin(angle) * kbFactor;
     }
@@ -286,7 +356,12 @@ public class Mob {
                 g2.fillOval(drawX + 8, drawY + 8, size - 16, size - 16);
             }
         } else {
-            Color fallback = (type == ZombieType.RAPIDE_FRAGILE) ? new Color(230, 126, 34) : new Color(46, 125, 50);
+            Color fallback = switch (type) {
+                case BOSS -> new Color(120, 20, 40);
+                case RAPIDE_TRANCHANT -> new Color(192, 57, 43);
+                case RAPIDE_FRAGILE -> new Color(230, 126, 34);
+                case STANDARD -> new Color(46, 125, 50);
+            };
             g2.setColor(hurtFlashTimer > 0 ? Color.WHITE : fallback);
             g2.fillOval(drawX + 8, drawY + 8, size - 16, size - 16);
             g2.setColor(Color.RED);
@@ -295,6 +370,12 @@ public class Mob {
         }
 
         g2.setTransform(oldTransform);
+
+        if (isBoss && !bossCharging) {
+            g2.setColor(new Color(241, 196, 15));
+            g2.setFont(new Font("Arial", Font.BOLD, 12));
+            g2.drawString("REPOS...", drawX + 18, drawY - 16);
+        }
 
         double ratio = Math.max(0.0, Math.min(1.0, (double) hp / maxHp));
         g2.setColor(Color.DARK_GRAY);

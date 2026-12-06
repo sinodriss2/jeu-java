@@ -21,9 +21,10 @@ public class Player {
     public enum WeaponType { MAINS_NUES, COUTEAU, ARME_A_FEU }
     private WeaponType currentWeapon = WeaponType.MAINS_NUES;
 
-    // Sprites Mains Nues (2 debout, 3 marche)
+    // Sprites Mains Nues (2 debout, 3 marche, 3 attaque)
     private BufferedImage[] standFrames = new BufferedImage[2];
     private BufferedImage[] walkFrames = new BufferedImage[3];
+    private BufferedImage[] punchAttackFrames = new BufferedImage[3];
 
     // Sprites Couteau (2 debout, 3 marche, 3 attaque)
     private BufferedImage[] knifeStandFrames = new BufferedImage[2];
@@ -44,9 +45,10 @@ public class Player {
     private int animTick = 0;
     private int currentAnimIndex = 0;
 
-    // État attaque couteau (3 frames rapides)
+    // État attaque corps-à-corps (3 frames rapides : mains nues ou couteau)
     private boolean isAttacking = false;
     private int attackAnimTimer = 0;
+    private final int punchAttackTotalTicks = 6; // 2 ticks * 3 frames
     private final int knifeAttackTotalTicks = 6; // 2 ticks * 3 frames
 
     // État tir arme à feu (3 frames rapides, indépendant du déplacement)
@@ -82,37 +84,53 @@ public class Player {
         loadReloadSound();
     }
 
+    private BufferedImage loadSprite(String path) {
+        try {
+            URL url = getClass().getResource(path);
+            if (url != null) {
+                return ImageIO.read(url);
+            }
+            System.err.println("⚠️ Sprite introuvable : " + path);
+        } catch (Exception e) {
+            System.err.println("⚠️ Erreur chargement sprite : " + path);
+        }
+        return null;
+    }
+
     private void loadAssets() {
         try {
             // Mains Nues
-            standFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_01.png"));
-            standFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_02.png"));
-            walkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0001.png"));
-            walkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0002.png"));
-            walkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_0003.png"));
+            standFrames[0] = loadSprite("/imagesSons/man_standing_01.png");
+            standFrames[1] = loadSprite("/imagesSons/man_standing_02.png");
+            walkFrames[0] = loadSprite("/imagesSons/man_walking_0001.png");
+            walkFrames[1] = loadSprite("/imagesSons/man_walking_0002.png");
+            walkFrames[2] = loadSprite("/imagesSons/man_walking_0003.png");
+            punchAttackFrames[0] = loadSprite("/imagesSons/man_attack_01.png");
+            punchAttackFrames[1] = loadSprite("/imagesSons/man_attack_02.png");
+            punchAttackFrames[2] = loadSprite("/imagesSons/man_attack_03.png");
 
             // Couteau
-            knifeStandFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_stand_01.png"));
-            knifeStandFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_stand_02.png"));
-            knifeWalkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0001.png"));
-            knifeWalkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0002.png"));
-            knifeWalkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/knife_walk_0003.png"));
-            knifeAttackFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_01.png"));
-            knifeAttackFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_02.png"));
-            knifeAttackFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/knife_attack_03.png"));
+            knifeStandFrames[0] = loadSprite("/imagesSons/knife_stand_01.png");
+            knifeStandFrames[1] = loadSprite("/imagesSons/knife_stand_02.png");
+            knifeWalkFrames[0] = loadSprite("/imagesSons/knife_walk_0001.png");
+            knifeWalkFrames[1] = loadSprite("/imagesSons/knife_walk_0002.png");
+            knifeWalkFrames[2] = loadSprite("/imagesSons/knife_walk_0003.png");
+            knifeAttackFrames[0] = loadSprite("/imagesSons/knife_attack_01.png");
+            knifeAttackFrames[1] = loadSprite("/imagesSons/knife_attack_02.png");
+            knifeAttackFrames[2] = loadSprite("/imagesSons/knife_attack_03.png");
 
             // Arme à feu (2 debout, 3 marche, 3 tir debout, 3 rechargement)
-            gunStandFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_gun_0001.png"));
-            gunStandFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_gun_0002.png"));
-            gunWalkFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0001.png"));
-            gunWalkFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0002.png"));
-            gunWalkFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_walking_gun_0003.png"));
-            gunShootFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0001.png"));
-            gunShootFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0002.png"));
-            gunShootFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_standing_shooting_0003.png"));
-            gunReloadFrames[0] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_01.png"));
-            gunReloadFrames[1] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_02.png"));
-            gunReloadFrames[2] = ImageIO.read(getClass().getResource("/imagesSons/man_reloading_gun_03.png"));
+            gunStandFrames[0] = loadSprite("/imagesSons/man_standing_gun_0001.png");
+            gunStandFrames[1] = loadSprite("/imagesSons/man_standing_gun_0002.png");
+            gunWalkFrames[0] = loadSprite("/imagesSons/man_walking_gun_0001.png");
+            gunWalkFrames[1] = loadSprite("/imagesSons/man_walking_gun_0002.png");
+            gunWalkFrames[2] = loadSprite("/imagesSons/man_walking_gun_0003.png");
+            gunShootFrames[0] = loadSprite("/imagesSons/man_standing_shooting_0001.png");
+            gunShootFrames[1] = loadSprite("/imagesSons/man_standing_shooting_0002.png");
+            gunShootFrames[2] = loadSprite("/imagesSons/man_standing_shooting_0003.png");
+            gunReloadFrames[0] = loadSprite("/imagesSons/man_reloading_gun_01.png");
+            gunReloadFrames[1] = loadSprite("/imagesSons/man_reloading_gun_02.png");
+            gunReloadFrames[2] = loadSprite("/imagesSons/man_reloading_gun_03.png");
 
             System.out.println("✅ Sprites et armes chargés avec succès !");
         } catch (Exception e) {
@@ -190,6 +208,8 @@ public class Player {
             case COUTEAU -> WeaponType.ARME_A_FEU;
             case ARME_A_FEU -> WeaponType.MAINS_NUES;
         };
+        isAttacking = false;
+        attackAnimTimer = 0;
         System.out.println("🔫 Arme équipée : " + currentWeapon);
     }
 
@@ -198,6 +218,10 @@ public class Player {
             isAttacking = true;
             attackAnimTimer = knifeAttackTotalTicks;
             System.out.println("🔪 COUP DE COUTEAU !");
+        } else if (currentWeapon == WeaponType.MAINS_NUES) {
+            isAttacking = true;
+            attackAnimTimer = punchAttackTotalTicks;
+            System.out.println("👊 COUP DE POING !");
         }
     }
 
@@ -339,6 +363,16 @@ public class Player {
             int elapsed = knifeAttackTotalTicks - attackAnimTimer;
             int attackIndex = Math.min(2, elapsed / 2); // 0, 1, 2 (2 ticks par frame)
             currentFrameImage = knifeAttackFrames[attackIndex];
+        } else if (isAttacking && currentWeapon == WeaponType.MAINS_NUES) {
+            int elapsed = punchAttackTotalTicks - attackAnimTimer;
+            int punchIndex = Math.min(2, elapsed / 2); // 0, 1, 2 (2 ticks par frame)
+            currentFrameImage = punchAttackFrames[punchIndex];
+            if (currentFrameImage == null) {
+                int fallbackIndex = isMoving
+                    ? walkSequence[currentAnimIndex % walkSequence.length]
+                    : currentAnimIndex % standFrames.length;
+                currentFrameImage = isMoving ? walkFrames[fallbackIndex] : standFrames[fallbackIndex];
+            }
         } else if (currentWeapon == WeaponType.ARME_A_FEU) {
             if (isReloading) {
                 int elapsed = reloadTotalTicks - reloadTimer;
