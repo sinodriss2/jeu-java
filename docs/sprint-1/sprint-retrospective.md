@@ -2,7 +2,7 @@ print Retrospective - Sprint 1
 
 Ce qui s'est bien passé
 
-Bonne communication entre nous trois dès le lancement du projet.
+Bonne communication entre nous dès le lancement du projet.
 
 La base du moteur graphique tourne sans ralentissement.
 
