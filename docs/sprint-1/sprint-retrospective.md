@@ -1,11 +1,19 @@
-# Sprint Retrospective - Sprint 1
+print Retrospective - Sprint 1
 
-## ➕ Ce qui s'est bien passé
-- Bonne communication au sein de l'équipe.
-- Configuration initiale de Git et GitHub réussie.
+Ce qui s'est bien passé
 
-## ➖ Ce qui peut être amélioré
-- Mieux anticiper la gestion des branches Git pour éviter les conflits lors du push.
+Bonne communication entre nous trois dès le lancement du projet.
 
-## 🤝 Répartition des contributions
-- **Membres de l'équipe** : Développement des classes de jeu, configuration du projet, documentation et structuration Agile.
+La base du moteur graphique tourne sans ralentissement.
+
+Ce qui est à améliorer
+
+Mieux organiser nos branches Git pour éviter les conflits quand on push en même temps.
+
+Répartition des contributions
+
+Anas : Architecture de la fenêtre, boucle de jeu et gestion de la caméra.
+
+Ramazan : Déplacements du joueur, sprites du personnage et effets sonores de pas.
+
+Marvin : Carte 1500x1500, murs de bordure et premiers tests.

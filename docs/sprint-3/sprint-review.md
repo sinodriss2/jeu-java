@@ -1,12 +1,13 @@
-# Sprint Review - Sprint 3
+Sprint Review - Sprint 3
 
-##  Date : 19/11/2026
+Fonctionnalités réalisées et validées
 
-##  Fonctionnalités réalisées et validées
-- Transition entre les mondes
-- Ennemi fonctionnel
-- Coup de couteau fonctionnel
-- Apparition des portails fonctionnel
+Le pistolet tire des projectiles vers la souris, consomme des munitions et se recharge.
 
-##  Fonctionnalités non finalisées / reportées
-- Mise en place du bouclier et de l'arme à feu
+Les zombies lâchent parfois des caisses de munitions à leur mort.
+
+Une fois les 3 vagues d'un monde terminées, un portail apparaît pour passer au monde suivant.
+
+Fonctionnalités reportées
+
+Ajout des différents types de zombies, du boss final et du menu principal.

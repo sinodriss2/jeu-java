@@ -1,11 +1,15 @@
-# Sprint Backlog - Sprint 1
+Sprint Backlog - Sprint 1
 
-## 🎯 Objectifs du Sprint
-- Mise en place de l'architecture initiale du projet Java.
-- Création du plateau de jeu et déplacement de base du joueur.
+Objectifs du Sprint
 
-## 📋 Tâches planifiées
-- [x] Initialisation du dépôt Git et de la structure du projet (`src/`, `bin/`).
-- [x] Implémentation de la classe principale `Main.java`.
-- [x] Création des entités de base du jeu (Joueur / Obstacles).
-- [ ] Gestion complète des collisions.
+Mettre en place l'architecture initiale du projet Java (Swing).
+
+Créer la fenêtre de jeu, la carte de base et les déplacements du joueur.
+
+Tâches planifiées
+
+[x] Anas : Initialisation du dépôt Git, création de la fenêtre (Main.java) et de la boucle principale (MonJeu.java) avec la caméra centrée sur le joueur.
+
+[x] Ramazan : Création de la classe Player.java (déplacements ZQSD/flèches, orientation vers la souris), dessin des sprites du personnage et bruitages de pas (grass1.wav).
+
+[x] Marvin : Création de la carte (GameWorld.java en 1500x1500), ajout des murs sur les bords (Obstacle.java) et premiers tests de position.

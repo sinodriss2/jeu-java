@@ -1,10 +1,13 @@
-# Sprint Review - Sprint 1
+Sprint Review - Sprint 1
 
-## 📅 Date : Fin du Sprint 1
+Fonctionnalités réalisées et validées
 
-## ✅ Fonctionnalités réalisées et validées
-- Structure du projet configurée et fonctionnelle.
-- Compilation et exécution en ligne de commande validées.
-- Déplacement de base du joueur opérationnel.
+Structure du projet fonctionnelle (src/, bin/, ressources audio et images).
 
+Le joueur se déplace dans toutes les directions et s'oriente vers le curseur de la souris.
 
+La caméra suit le personnage sans sortir des limites de la carte.
+
+Fonctionnalités reportées
+
+Gestion complète des collisions avec les obstacles et début du système de combat.

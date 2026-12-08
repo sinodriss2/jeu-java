@@ -1,0 +1,19 @@
+Sprint Retrospective - Sprint 4
+
+Ce qui s'est bien passé
+
+Malgré une équipe réduite à 3 personnes actives sur 6 inscrites, nous avons réussi à livrer un jeu complet et stable.
+
+L'ambiance sonore, les graphismes et les dialogues donnent une vraie identité au jeu.
+
+Ce qui est à améliorer
+
+Mieux gérer notre temps sur la dernière semaine pour peaufiner l'équilibrage du boss final.
+
+Répartition des contributions
+
+Anas : Variantes de zombies, comportement du boss final et système de dialogues narratifs.
+
+Ramazan : Dessins des variantes de zombies et du boss, menu principal et écrans de fin.
+
+Marvin : Tests de simulation complète, vérification du reset de partie et nettoyage du code.

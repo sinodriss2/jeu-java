@@ -1,0 +1,13 @@
+Sprint Review - Sprint 4
+
+Fonctionnalités réalisées et validées
+
+Chaque monde propose des ennemis différents jusqu'au boss final dans le monde 4.
+
+Les dialogues rythment la progression et expliquent la boucle narrative à la fin.
+
+Le menu principal, l'écran d'aide et le redémarrage de partie fonctionnent correctement.
+
+Fonctionnalités reportées
+
+Aucune, l'ensemble des fonctionnalités prévues est livré.

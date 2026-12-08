@@ -1,0 +1,17 @@
+Sprint Backlog - Sprint 4
+
+Objectifs du Sprint
+
+Finaliser le jeu avec différents types d'ennemis et un boss de fin.
+
+Ajouter un menu principal, un guide des touches et le scénario avec dialogues.
+
+Vérifier la stabilité globale avant la livraison.
+
+Tâches planifiées
+
+[x] Anas : Ajout des variantes dans Mob.java (RAPIDE_FRAGILE, RAPIDE_TRANCHANT et BOSS avec phases de charge et de repos) et création de la boîte de dialogue (DialogueBox.java) pour l'histoire de La Lacération Maléfique.
+
+[x] Ramazan : Dessin des sprites des nouvelles variantes de zombies et du boss, création du menu principal (GameMenu.java : Jouer, Comment jouer, Quitter) et des écrans de fin.
+
+[x] Marvin : Tests complets sur une boucle de combat simulée (Test.java), vérification de la remise à zéro (resetAll()) lors d'une nouvelle boucle et nettoyage final du projet.
